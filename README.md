@@ -15,7 +15,7 @@ Use this runbook to set up SAM.gov access, extract public contract actions, land
 | SAM.gov API asynchronous extract | Automate higher-volume pulls once bulk access and both record types are verified | Original JSON or CSV downloads and a receipt for each completed extract |
 | Treasury USAspending | Evaluate an alternative source against a matching SAM.gov report | Original archive or ZIP, with separate Award and IDV data where supplied |
 
-The repository implements **paged JSON extraction and raw file landing**. Data Bank CSVs can be uploaded through Fabric. The asynchronous extract activity and the curated Delta transform described below are implementation steps for a production workflow.
+The repository implements **paged JSON extraction, raw file landing, and a Delta table load** for saved API pages. Data Bank CSVs can be uploaded through Fabric. The asynchronous extract activity and a CSV-to-table mapping are separate implementation steps.
 
 ## 2. Create the individual account and API key
 
@@ -136,7 +136,7 @@ The paged notebook keeps separate resume state under `Files/raw/sam/contract-awa
 1. Read each CSV with its header and an explicit string schema for identifiers. For the saved paged JSON, read each file and expand the `awardSummary` array to contract action rows. Carry `record_type` from its folder and keep the source path on each row. Treat `totalRecords` as the total for a query window, so it is counted once per window and type.
 2. Apply a reviewed field map for JSON paths and Data Bank headers. Map identifiers such as PIID, award agency, modification and transaction numbers, referenced IDV, and vendor identifiers. Parse signed dates and action obligation amounts explicitly. Preserve the original strings in the raw files. Use decimal amounts for money and retain valid negative obligations.
 3. Validate record type, required fields, signed-date coverage, and the agreed action key. Preserve distinct modifications and orders. Check for duplicates across runs using that key and retain an exception report for invalid or ambiguous rows. Keep each source visible in the audit trail so overlapping routes can be reconciled before combining them.
-4. If the team needs Lakehouse **Tables**, write validated rows to curated Delta tables from a transform notebook. Use a reviewed merge key or replace a validated date partition so rerunning a window is repeatable. For raw delivery, publish the approved files and reconciliation manifest in **Files**. [Fabric Delta tables](https://learn.microsoft.com/en-us/fabric/data-engineering/lakehouse-and-delta-tables) · [Fabric transform tutorial](https://learn.microsoft.com/en-us/fabric/data-engineering/tutorial-lakehouse-data-preparation)
+4. To put the saved API pages in Lakehouse **Tables**, run the [contract actions table notebook](sam-contract-actions-table.ipynb). Its [job notes](TABLE_LOAD.md) explain the SAM.gov action key, reruns, and uniqueness checks. For raw delivery, publish the approved files and reconciliation manifest in **Files**. [Fabric Delta tables](https://learn.microsoft.com/en-us/fabric/data-engineering/lakehouse-and-delta-tables)
 
 To inspect one uploaded CSV from a notebook attached to the destination Lakehouse, copy its relative **Files** path and substitute it below. Use the full ABFS path when reading from another Lakehouse. [Load Lakehouse data from a notebook](https://learn.microsoft.com/en-us/fabric/data-engineering/lakehouse-notebook-load-data)
 
