@@ -2,6 +2,12 @@
 
 Use this runbook to set up SAM.gov access, extract public contract actions, land the original files in a Fabric Lakehouse, and reconcile a one-year backfill. The source report is the **Data Bank Award/IDV Information Report**. IDV stands for Indefinite Delivery Vehicle.
 
+## Continue in Codex Cloud
+
+In Codex, choose **Work in → Cloud → Default environment**. Ask Codex to clone this repository and read this README and [the table job notes](TABLE_LOAD.md). You can also include the repository in a saved cloud environment. [Codex Cloud environment setup](https://developers.openai.com/codex/environments/cloud-environments)
+
+> Clone theenduser009/sam-gov-fabric on main. Read README.md and TABLE_LOAD.md. Verify the current commit, then summarize the Fabric ingestion, table jobs, and the steps needed for the next run.
+
 ## 1. Define the load
 
 1. Agree on the inclusive **Date Signed** start and end dates. Use the same dates, record types, agency filters, and report fields when comparing sources. Save the exact filter selections and the required report headers before the first export.
@@ -23,6 +29,8 @@ The repository implements **paged JSON extraction, raw file landing, and a Delta
 2. Return to SAM.gov from Login.gov and complete the SAM.gov user profile. Open **Workspace** and confirm that signed-in Contract Data and Data Bank reports are available. A SAM.gov user profile and an organization's entity registration are separate workflows. [SAM.gov account setup](https://sam.gov/entity-registration) · [Access to Contract Data](https://sam.gov/contract-data)
 3. In the SAM.gov profile, open **Account Details → Public API Keys**. Select **Request API Key** to generate a key for the individual account. Use the eye icon and the emailed one-time code when SAM.gov prompts to reveal it. [GSA individual API key instructions](https://open.gsa.gov/api/contract-awards/#individual-personal-accounts)
 4. Enter the active key in `sam_api_key` in the private Fabric copy of [Cell 2](cells/02-api-key-and-search.py). The GitHub template contains an empty placeholder. Keep keys, Login.gov credentials, one-time codes, and download tokens in the approved private location. To rotate a key, use SAM.gov's key management controls, update the private Fabric configuration, and repeat the one-window smoke test. [FSD key management guide](https://www.fsd.gov/gsafsd_sp?id=kb_article_view&sysparm_article=KB0035680)
+
+Non-federal users can request roles tied to work they perform for an organization, such as Data Entry for its SAM.gov registration. The organization's Entity Administrator can approve the applicable role. For Fabric automation, follow the non-federal system account steps below. The API quota and bulk extract permission are separate checks. [GSA guide to SAM.gov roles](https://buy.gsa.gov/interact/system/files/Stakeholder_Forum_%20User%20Roles_June_25_2024.pdf#page=17) · [GSA system account requirements](https://open.gsa.gov/api/contract-awards/#system-accounts)
 
 ## 3. Run a paged API ingestion
 
