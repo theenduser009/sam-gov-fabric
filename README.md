@@ -30,7 +30,7 @@ The repository implements **paged JSON extraction, raw file landing, and a Delta
 
 1. Create or open a PySpark notebook in the Fabric workspace. Import [sam-contract-awards.ipynb](sam-contract-awards.ipynb) or copy each of the five linked files into its own code cell. The [Python source](sam-contract-awards.py) contains the complete notebook code.
 2. In the notebook's Lakehouse explorer, attach the target Lakehouse and make it the default. The notebook uses `/lakehouse/default/Files`. Fabric exposes this folder under the Lakehouse **Files** node. [Microsoft Lakehouse file access](https://learn.microsoft.com/en-us/fabric/data-engineering/lakehouse-notebook-load-data)
-3. Set `signed_from` and `signed_to` in **YYYY-MM-DD** format. Start with a one-day window. Set `max_api_requests` for a small pilot budget, and enter the active key in the private notebook. Keep **Cell 1** designated as the parameter cell for pipeline runs. [Fabric notebook parameters](https://learn.microsoft.com/en-us/fabric/data-engineering/author-execute-notebook#integrate-a-notebook)
+3. Leave `signed_from` and `signed_to` blank for automatic refresh. Supply both in **YYYY-MM-DD** format for a signed-date backfill. Start with a one-day window for a backfill pilot. Set `max_api_requests` for a small pilot budget, and enter the active key in the private notebook. Keep **Cell 1** designated as the parameter cell for pipeline runs. [Fabric notebook parameters](https://learn.microsoft.com/en-us/fabric/data-engineering/author-execute-notebook#integrate-a-notebook)
 4. Run the notebook and look for saved Award and IDV files. Run **Cell 5** on its own to inspect the files already present. It counts saved rows for the selected ingestion date and displays up to five example records per type. It makes zero API calls.
 
 | Cell | Purpose |
@@ -43,7 +43,7 @@ The repository implements **paged JSON extraction, raw file landing, and a Delta
 
 ### Request shape and limits
 
-A redacted paged request looks like this. The notebook passes the parameters through the HTTP client for URL encoding. Run the same request with `awardOrIDV=IDV` for the second record type. [GSA search parameters](https://open.gsa.gov/api/contract-awards/#api-description)
+A redacted paged request looks like this. The notebook passes the parameters through the HTTP client for URL encoding. Run the same request with `awardOrIDV=IDV` for the second record type. Automatic refresh uses `publicDeltaDate` as the date filter to include actions that changed or became public. [GSA search parameters](https://open.gsa.gov/api/contract-awards/#api-description)
 
 ```text
 GET https://api.sam.gov/contract-awards/v1/search
@@ -53,7 +53,7 @@ dateSigned=[01/15/2025,01/15/2025]
 limit=100
 ```
 
-Omit `format` for paged JSON. Read the page's `awardSummary` array and use `totalRecords` as the reported total for that type and window. `offset` is a page index with a documented default of 0. The notebook omits offset on the first call, advances it on subsequent calls, and checks for repeated pages. At more than **400,000 matching records** for a query, it splits the signed-date window. A single day above that cap needs a narrower filter or a bulk route. [GSA paging rules](https://open.gsa.gov/api/contract-awards/)
+Omit `format` for paged JSON. Read the page's `awardSummary` array and use `totalRecords` as the reported total for that type and window. `offset` is a page index with a documented default of 0. The notebook omits offset on the first call, advances it on subsequent calls, and checks for repeated pages. At more than **400,000 matching records** for a query, it splits a multi-day backfill window. A single day above that cap needs a narrower filter or a bulk route. [GSA paging rules](https://open.gsa.gov/api/contract-awards/)
 
 | GSA account and key type | Default daily API requests |
 | --- | ---: |
@@ -71,15 +71,15 @@ GSA allows up to **100 records per search page**. The lowest daily allowance can
 | --- | --- |
 | HTTP 200 with records | Verify the record type, dates, and page count in the Lakehouse. |
 | HTTP 204 or zero matches | Account for the completed zero-row window in reconciliation. |
-| `The notebook used its request budget` | The run reached its configured cap. Resume with the same signed dates once the account has available calls. |
+| `The notebook used its request budget` | The run reached its configured cap. Automatic refresh resumes from the saved date. Use the same signed dates to resume a backfill. |
 | HTTP 429 or `SAM.gov rate-limited the request` | The service paused requests. Follow any `Retry-After` guidance and resume after the allowance resets. |
 | HTTP 401 or 403 | Verify the active key, production host, and applicable account permissions. Use the response detail to distinguish a missing, invalid, disabled, or unauthorized key. |
 | HTTP 400 on search | Check the date range, supported filters, page size, and offset. Capture the sanitized response detail. |
 | Count changed or a page repeated | Keep the saved pages and checkpoint for investigation. Reconcile the affected window before publishing its records. |
 
-Run one ingestion at a time per Lakehouse. Checkpoints are shared by record type and signed-date window. Keep the saved data and checkpoints together so a rerun can resume. For a clean rebuild, isolate it in a separate Lakehouse or manage the affected data and checkpoint as a coordinated reset.
+Run one ingestion at a time per Lakehouse. Checkpoints are stored by date filter, record type, and window. Keep the saved data and checkpoints together so a rerun can resume. For a clean rebuild, isolate it in a separate Lakehouse or manage the affected data and checkpoint as a coordinated reset.
 
-Each completed or paused notebook run writes `_RUN.json` with its status, signed-date range, UTC timestamp, and call count. `_SUCCESS.json` marks that paging finished for the requested range against the saved checkpoints. A resumed job may leave its pages across several ingestion dates and run folders. Gather all relevant pages for reconciliation, including earlier files when the final run is short. Unexpected errors can end the notebook before it writes a receipt. Inspect the activity output in that case. The checked-in search code reports the status, so capture the sanitized response detail in a single diagnostic request if FSD needs it.
+Each completed or paused notebook run writes `_RUN.json` with its status, date filter, UTC timestamp, and call count. For automatic refresh, it also records `next_unfinished_date`. `_SUCCESS.json` marks that paging finished through the run's target date against the saved checkpoints. A resumed job may leave its pages across several ingestion dates and run folders. Gather all relevant pages for reconciliation, including earlier files when the final run is short. Unexpected errors can end the notebook before it writes a receipt. Inspect the activity output in that case. The checked-in search code reports the status, so capture the sanitized response detail in a single diagnostic request if FSD needs it.
 
 ## 4. Export the full range from SAM.gov Data Bank
 
@@ -119,6 +119,7 @@ Keep the original Data Bank CSVs and bulk downloads. The paged notebook saves ea
 ```text
 Files/raw/sam/contract-awards/ingested_date=<UTC-date>/run=<id>/source=json_search/
   record_type=<award|idv>/signed_from=<from>/signed_to=<to>/page-0000.json
+  record_type=<award|idv>/delta_from=<from>/delta_to=<to>/page-0000.json
   _RUN.json
   _SUCCESS.json
 
@@ -129,7 +130,7 @@ Files/raw/sam/contract-awards/ingested_date=<UTC-date>/run=<id>/source=api_extra
   record_type=<award|idv>/signed_from=<from>/signed_to=<to>/<extract>.json
 ```
 
-The paged notebook keeps separate resume state under `Files/raw/sam/contract-awards/_checkpoints/json_search/`. In Fabric, use **Lakehouse → Files → Upload files** for manual exports. Record each file's relative path, source, report or request filters, type, date window, source-reported count, parsed row count, and ingestion time. Include the header list, file hash where useful, and any incomplete or zero-row windows. [Fabric Lakehouse explorer](https://learn.microsoft.com/en-us/fabric/data-engineering/navigate-lakehouse-explorer)
+The paged notebook keeps separate resume state under `Files/raw/sam/contract-awards/_checkpoints/json_search/`. The automatic refresh cursor is `_PUBLIC_DELTA_STATE.json` in that folder. In Fabric, use **Lakehouse → Files → Upload files** for manual exports. Record each file's relative path, source, report or request filters, type, date window, source-reported count, parsed row count, and ingestion time. Include the header list, file hash where useful, and any incomplete or zero-row windows. [Fabric Lakehouse explorer](https://learn.microsoft.com/en-us/fabric/data-engineering/navigate-lakehouse-explorer)
 
 ### Transform for downstream use
 
@@ -161,10 +162,15 @@ display(records.limit(10))
 ## 7. Run and operate the Fabric pipeline
 
 1. Create or open a Fabric data pipeline. Add the **Notebook** activity **Download SAM.gov Awards and IDVs**. In its Settings, select the workspace and notebook. Verify that the pipeline run identity can execute the notebook and write to the target Lakehouse. [Microsoft Notebook activity](https://learn.microsoft.com/en-us/fabric/data-factory/notebook-activity)
-2. Keep `signed_from` and `signed_to` as pipeline string parameters and pass both into the notebook's matching base parameters. The templates use `@pipeline().parameters.signed_from` and `@pipeline().parameters.signed_to`. Select the Fabric items in the UI to resolve workspace and notebook IDs. For a deployment process that uses JSON directly, populate the placeholders with the IDs from the target environment. [Pipeline template](PLN_SAM_GOV_FABRIC.json) · [Pipeline content](pipeline-content.json)
+2. Keep `signed_from` and `signed_to` as pipeline string parameters and pass both into the notebook's matching base parameters. The templates default both to empty strings. The templates use `@pipeline().parameters.signed_from` and `@pipeline().parameters.signed_to`. Select the Fabric items in the UI to resolve workspace and notebook IDs. For a deployment process that uses JSON directly, populate the placeholders with the IDs from the target environment. [Pipeline template](PLN_SAM_GOV_FABRIC.json) · [Pipeline content](pipeline-content.json)
 3. Run a small pilot window and review the Lakehouse files and receipts. A successful Notebook activity can still have a `paused` receipt. Gate downstream transform and full-range completion on saved-file coverage, receipts, and reconciliation. Resume the same window when quota permits. Run one instance against those checkpoints at a time.
 4. Finish the backfill with the selected route. For an automated bulk pipeline, implement extract submission, persisted token, delayed status check, file download, validation, and the transform in that order. Retain the latest successful coverage in the manifest.
-5. For ongoing ingestion, agree on a refresh cadence and capture updates or newly revealed records with the GSA `publicDeltaDate` filter once that incremental flow is implemented. Track a watermark after successful reconciliation, and validate refreshes using the same action key. The checked-in notebook uses `dateSigned` for the backfill. [GSA query parameters](https://open.gsa.gov/api/contract-awards/#api-description)
+### Automatic refresh and cadence
+
+1. Leave both signed dates blank. The first refresh starts with the previous completed UTC date. It reads subsequent dates in order with `publicDeltaDate` and advances the saved cursor after both Award and IDV pages have landed. Explicit signed dates remain available for a historical backfill. [GSA date filters](https://open.gsa.gov/api/contract-awards/#api-description)
+2. Start with **one scheduled run per day** for a low-quota key. In Fabric, choose **Home → Schedule → Add Schedule** and select a daily fixed schedule, for example 6 a.m. Eastern. Leave both date parameters at their empty defaults. Set the schedule's start, end, and time zone. [Microsoft Fabric scheduling](https://learn.microsoft.com/en-us/fabric/data-factory/pipeline-runs#scheduled-pipeline-runs)
+3. A late or interrupted run resumes the oldest unfinished date. A run that's caught up uses zero API calls. Manual and scheduled API calls share the key's quota. At 10 calls a day and 100 rows a page, a daily refresh can keep up only if the number of pages fits that allowance.
+4. Run the [table load](TABLE_LOAD.md) after raw pages arrive. Leave its `ingested_date` blank to include files saved across runs. It reads signed-date and public-update pages and merges them using the same action key. The data-to-table steps consume zero SAM.gov API calls.
 
 Use the USAspending contract archive or its bulk awards endpoint only after comparing record grain, fields, dates, public visibility, and counts against a matching SAM.gov export. Preserve Treasury data under its own source label. [USAspending award data archive](https://www.usaspending.gov/download_center/award_data_archive) · [Treasury bulk download API](https://github.com/fedspendingtransparency/usaspending-api/blob/master/usaspending_api/api_contracts/contracts/v2/bulk_download/awards.md)
 
@@ -173,7 +179,7 @@ Use the USAspending contract archive or its bulk awards endpoint only after comp
 | What to share | Destination | Include |
 | --- | --- | --- |
 | Notebook, individual cells, pipeline templates, and this runbook | GitHub | Source files and credential placeholders for repeatable setup |
-| Original Data Bank CSVs, API page JSON, and approved bulk downloads | Fabric Lakehouse **Files** | Ingestion date, run, source, record type when available, and signed-date window |
+| Original Data Bank CSVs, API page JSON, and approved bulk downloads | Fabric Lakehouse **Files** | Ingestion date, run, source, record type when available, and the date filter and window |
 | Reference report or representative export, field map, and required header list | Team's approved handoff location | Report name, filters, record grain, source-to-target fields and data types |
 | Run manifest and reconciliation results | Team's approved handoff location | Scope, file paths, source and landed row counts, exceptions, and completion status for Awards and IDVs |
 | Sanitized API diagnosis and relevant screenshot | Existing FSD case | Request and response details, UTC timestamp, account type, and the permission or configuration question |

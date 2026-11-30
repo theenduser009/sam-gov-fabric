@@ -1,4 +1,4 @@
-# Inclusive signed dates for the one-year backfill.
-signed_from = "2025-11-20"
-signed_to = "2026-11-19"
+# Leave both dates blank for automatic refresh. Set both for a signed-date backfill.
+signed_from = ""
+signed_to = ""
 max_api_requests = 10

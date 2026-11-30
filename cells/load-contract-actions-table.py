@@ -91,7 +91,7 @@ def load_contract_actions(spark, files_root=RAW_FILES, ingestion_day="", target=
     day = ingestion_day or "*"
     page_path = (
         f"{files_root}/ingested_date={day}/run=*/source=json_search/"
-        "record_type=*/signed_from=*/signed_to=*/page-*.json"
+        "record_type=*/*_from=*/*_to=*/page-*.json"
     )
     pages = spark.read.text(page_path, wholetext=True).select(
         F.input_file_name().alias("source_file"),

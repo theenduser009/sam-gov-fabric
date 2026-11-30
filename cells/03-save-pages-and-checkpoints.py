@@ -25,7 +25,8 @@ def split_window(kind, start, end):
 
 
 def land_page(client, root, run, kind, start, end):
-    window = f"signed_from={start}/signed_to={end}"
+    prefix = "delta" if client.date_filter == "publicDeltaDate" else "signed"
+    window = f"{prefix}_from={start}/{prefix}_to={end}"
     marker = root / "_checkpoints/json_search" / window / f"{kind.lower()}.json"
     previous = json.loads(marker.read_text(encoding="utf-8")) if marker.is_file() else {}
     if previous.get("complete"):
@@ -37,6 +38,9 @@ def land_page(client, root, run, kind, start, end):
     offset = previous.get("next_offset", page)
     records, total = client.page(kind, start, end, offset)
     if page and total != previous["total"]:
+        if client.date_filter == "publicDeltaDate":
+            write_json_file(marker, {})
+            raise LoadPaused(f"{kind} {start}: SAM.gov changed the result count. The next run restarts this day for {kind}.")
         raise RuntimeError(
             f"{kind} {start} through {end}: the match count changed during paging. "
             "The saved pages are available. Use a different signed-date range for a new load."

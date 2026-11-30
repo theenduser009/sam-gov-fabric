@@ -5,7 +5,7 @@ The table `sam_contract_actions` contains one row per SAM.gov contract action. I
 ## Run the table job
 
 1. Import [sam-contract-actions-table.ipynb](sam-contract-actions-table.ipynb) to Fabric. You can also paste the [complete Python cell](cells/load-contract-actions-table.py) into a PySpark notebook.
-2. Attach the same default Lakehouse that contains `Files/raw/sam/contract-awards/`. Leave `ingested_date` blank for all saved pages. To load one ingestion day, enter the UTC date shown in the raw file path in `YYYY-MM-DD` format.
+2. Attach the same default Lakehouse that contains `Files/raw/sam/contract-awards/`. Leave `ingested_date` blank for all saved pages, including signed-date backfill and public-update pages. To load one ingestion day, enter the UTC date shown in the raw file path in `YYYY-MM-DD` format.
 3. Run the table notebook. It expands `awardSummary` from each saved page, writes the Delta table, and prints the job counts. The table job uses the files already in OneLake and makes zero API calls.
 4. In the Lakehouse explorer, refresh **Tables** and open **sam_contract_actions**. Run the same notebook against later ingestion dates to merge additional records. [Fabric Lakehouse and Delta tables](https://learn.microsoft.com/en-us/fabric/data-engineering/lakehouse-and-delta-tables)
 

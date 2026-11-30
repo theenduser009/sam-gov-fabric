@@ -15,7 +15,7 @@ def preview_saved_sam_pages():
         folders = sorted(root.glob("ingested_date=*"), reverse=True)
 
     for folder in folders:
-        pages = sorted(folder.glob("run=*/source=json_search/record_type=*/signed_from=*/signed_to=*/page-*.json"))
+        pages = sorted(folder.glob("run=*/source=json_search/record_type=*/*_from=*/*_to=*/page-*.json"))
         if pages:
             break
     else:

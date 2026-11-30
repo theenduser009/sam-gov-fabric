@@ -21,10 +21,11 @@ class LoadPaused(Exception):
 
 
 class SamSearch:
-    def __init__(self, session, api_key, request_limit):
+    def __init__(self, session, api_key, request_limit, date_filter="dateSigned"):
         self.session = session
         self.api_key = api_key
         self.remaining = request_limit
+        self.date_filter = date_filter
 
     def page(self, kind, start, end, offset):
         if not self.remaining:
@@ -34,7 +35,7 @@ class SamSearch:
         params = {
             "api_key": self.api_key,
             "awardOrIDV": kind,
-            "dateSigned": f"[{start:%m/%d/%Y},{end:%m/%d/%Y}]",
+            self.date_filter: f"[{start:%m/%d/%Y},{end:%m/%d/%Y}]",
             "limit": PAGE_SIZE,
         }
         if offset:

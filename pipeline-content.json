@@ -3,10 +3,12 @@
     "description": "Download public SAM.gov Award and IDV extracts to the notebook's default Fabric Lakehouse.",
     "parameters": {
       "signed_from": {
-        "type": "String"
+        "type": "String",
+        "defaultValue": ""
       },
       "signed_to": {
-        "type": "String"
+        "type": "String",
+        "defaultValue": ""
       }
     },
     "activities": [
