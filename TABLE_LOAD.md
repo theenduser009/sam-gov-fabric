@@ -29,6 +29,22 @@ The identifiers stay as strings to preserve values such as `0001`. The job uses 
 
 For example, contract `ORDER01` with modification `0` and contract `ORDER01` with modification `P00001` are two actions. Two copies of `ORDER01` with the same full key reconcile to one row. The job ranks copies by SAM.gov's transaction last-modified time, then the ingestion timestamp. A stable file path and row position break ties. Rerunning the same input preserves the row count.
 
+## Expand the full JSON into columns
+
+1. After loading `sam_contract_actions`, paste the [JSON expansion cell](cells/expand-contract-action-json.py) into the same PySpark notebook and run it. The cell reads `raw_action_json` from the table you already loaded.
+2. Refresh **Tables** and open **sam_contract_actions_flat**. The job keeps the same action keys and turns the JSON fields found across the source rows into named columns.
+
+| JSON path | Table column |
+| --- | --- |
+| `contractId.piid` | `json_contract_id__piid` |
+| `contractId.subtier.code` | `json_contract_id__subtier__code` |
+| `contractId.modificationNumber` | `json_contract_id__modification_number` |
+| `awardDetails.dates.dateSigned` | `json_award_details__dates__date_signed` |
+
+The original action keys and typed columns carry over. The expanded scalar fields are text, which preserves identifier formatting. A field that is absent from an action becomes null. Arrays stay in their own JSON-text columns so each source action still produces one row. The base table retains the complete `raw_action_json` for reference.
+
+The job prints the output row count, unique action count, and number of JSON columns. The output row and unique action counts must equal the source action count. Run the cell again after loading another batch to refresh the derived table, including fields found in the new records. The refresh uses a single Delta table replacement so readers see a complete version. [Microsoft Fabric Delta table replacement](https://learn.microsoft.com/en-us/fabric/data-engineering/delta-lake-replace#replace-a-table-with-create-or-replace)
+
 ## Job notes and checks
 
 - The raw download and table load are separate steps. The table reflects the pages available when it runs. Check the download's completion receipt and signed-date coverage before calling the full-year backfill complete.
