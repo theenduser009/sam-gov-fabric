@@ -2,6 +2,10 @@
 
 Use this runbook to set up SAM.gov access, extract public contract actions, land the original files in a Fabric Lakehouse, and reconcile a one-year backfill. The source report is the **Data Bank Award/IDV Information Report**. IDV stands for Indefinite Delivery Vehicle.
 
+## Form 990 automation
+
+The [local Form 990 workflow](form-990/README.md) downloads public IRS filings for a roster of nonprofit EINs and prepares financial and coverage CSVs.
+
 ## Continue in Codex Cloud
 
 In Codex, choose **Work in → Cloud → Default environment**. Ask Codex to clone this repository and read this README and [the table job notes](TABLE_LOAD.md). You can also include the repository in a saved cloud environment. [Codex Cloud environment setup](https://developers.openai.com/codex/environments/cloud-environments)
