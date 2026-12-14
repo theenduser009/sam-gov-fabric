@@ -2,6 +2,12 @@
 
 **Owner** · Binod Karki, Data Engineer
 
+## Feature description
+
+Automate the collection and reporting of public IRS Form 990 filings for active producing nonprofit agencies (NPAs). A Microsoft Fabric notebook will match EINs from the approved roster to IRS filings, backfill the agreed tax years, and pick up newly published or amended returns on a schedule.
+
+Publish revenue and expense figures, balance sheet data, financial trends, and filing coverage in the Fabric Lakehouse. Analysts will be able to compare organizations and tax periods in one place, see which filings are missing, and trace each reported figure to its original IRS return.
+
 ## User story
 
 As the data engineer assigned to this work, I will build and operate a Python workflow in a Microsoft Fabric notebook that retrieves public IRS Form 990 filings for active producing nonprofit agencies (NPAs) and publishes their financial data in the Lakehouse. Analysts need to compare organizations and fiscal periods, check filing coverage, and trace reported figures back to the original IRS return.
