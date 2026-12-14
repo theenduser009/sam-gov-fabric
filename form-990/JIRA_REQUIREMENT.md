@@ -2,40 +2,31 @@
 
 ## User story
 
-As a business intelligence analyst, I want to query historical and newly published IRS Form 990 filings for the active producing nonprofit agencies (NPAs) on the approved roster so I can compare financial results across organizations and years and see where filing data is missing.
-
-## Background
-
-The Python workflow in `form-990` already matches EINs to public IRS filing indexes, downloads e-file XML, and writes local financial summary, filing detail, and coverage CSVs. It was tested on five standard Form 990 returns for tax years 2020–2024 for one reference NPA. All 43 selected values checked against the workbook screenshots matched at the displayed precision. This story covers full-roster validation and production deployment in Fabric.
+As a business intelligence analyst, I want public IRS Form 990 data for the active producing nonprofit agencies (NPAs) available in Microsoft Fabric so I can compare their financial results across tax periods and see where filings are missing.
 
 ## Requirements
 
-1. **Validate the roster.** Use the business owner's active producing NPA roster as the source of which organizations to include. Read `Account Name` and `Tax ID`, normalize Tax IDs as nine-digit EIN strings, and retain leading zeros. Retrieve filings once per EIN even if multiple roster entries share it. Track invalid or missing Tax IDs and the roster version used for each run.
-2. **Run the full-roster validation locally.** Use the existing Python workflow to assess filing availability for the agreed tax years. Review missing filings, unsupported forms, and download or parse failures. Compare a sample of the financial results with the reporting workbook and agree on the field mappings and exception handling before production deployment.
-3. **Backfill the agreed tax years in Fabric.** Adapt the Python code for a Fabric notebook attached to the target Lakehouse. Match roster EINs to the public IRS indexes and retrieve matching XML from IRS ZIP archives. Select by filing tax period and search the relevant IRS publication years for late filings. Preserve the original XML in Lakehouse **Files**, along with the filing ID, source archive, form type, and ingestion timestamp. Public IRS downloads require no IRS account or API key.
-4. **Map the financial data.** Map the agreed revenue and expense categories, opening and closing balance-sheet figures, balance changes, and financial trends such as revenue growth and expense ratios. Use actual fiscal-period dates. Preserve the distinction between a reported zero and an unavailable value. Document each metric's source field or formula and any item that cannot be derived from the filings.
-5. **Publish the reporting tables.** Write the datasets below as Delta tables and verify analysts can query them from a Fabric notebook and the Lakehouse SQL analytics endpoint.
+1. **Confirm the reporting scope.** Use the business owner's approved active producing NPA roster. Agree on the tax years, required workbook fields and formulas, supported form types, and refresh cadence. Confirm which filing to use for reporting when an EIN has multiple returns for the same tax period.
+2. **Prepare the roster.** Load the account names and Tax IDs from an approved location. Normalize valid Tax IDs to nine-digit EIN strings and preserve leading zeros. Keep the roster version used for each run. Look up each EIN once, even if several roster entries share it. Report missing and invalid EINs.
+3. **Retrieve and validate the filings.** Build a process that matches roster EINs against public IRS filing indexes and extracts the corresponding XML from IRS ZIP archives. Select by tax period and check the relevant publication years for late filings. Run the process with the full roster to measure historical coverage and identify missing, unsupported, or unreadable returns. The IRS downloads require no API key.
+4. **Build the Fabric ingestion notebook.** Parameterize the roster location, tax-year scope, and run mode. Land the original filing XML in Lakehouse **Files**. Keep the IRS filing ID, source archive, form type, tax-period dates, and ingestion time so each record can be traced to its source.
+5. **Map and publish the reporting data.** Use the reference workbook to define revenue and expense categories, opening and closing balance-sheet figures, changes in balances, and financial trends. Document the source or calculation for each measure. Preserve the distinction between an unavailable amount and a reported zero. Write the following Delta tables to the Lakehouse and make them available to authorized analysts through Fabric notebooks and the SQL analytics endpoint.
 
-   | Dataset | Row definition and contents |
+   | Dataset | What it contains |
    | --- | --- |
-   | Financial summary | One selected reporting filing per EIN and tax period, with financial measures and the source filing ID. |
-   | Filing detail | Reported line items tied to their source fields and IRS filing IDs. Keep original and amended filing versions for audit. |
-   | Filing coverage | One result per requested EIN and reporting year. Distinguish loaded, no filing found, unsupported form, and indexed filing that could not be retrieved or parsed. Record roster validation exceptions separately. |
+   | Financial summary | One selected reporting filing per EIN and tax period, with the agreed financial measures and source filing ID. |
+   | Filing detail | Reported line items linked to their original filing. Keep original and amended versions for review. |
+   | Filing coverage | One result per requested EIN and tax year. Show whether the filing loaded, no filing was found, an unsupported form was found, or retrieval or parsing failed. Report roster exceptions as well. |
 
-6. **Configure incremental refresh and recovery.** Schedule a Fabric pipeline at the agreed cadence to refresh the relevant IRS indexes and process filing IDs that have not already been loaded. Include late and amended returns for older tax periods. Use the IRS filing ID to prevent duplicate versions and apply the agreed version-selection rule to the reporting table. Save run status, input and output counts, coverage exceptions, and the last successful refresh. Keep the last successful reporting data available if a run fails and make the failed work safe to retry.
-7. **Verify production and hand off.** Confirm the Fabric runtime can reach the IRS hosts, read the approved roster, and write to the Lakehouse. Test the pipeline end to end with a small production-scope batch, complete the backfill and reconciliation, verify the first scheduled run, and document how to check results and rerun failed work.
+6. **Backfill and reconcile.** Load the historical periods in Fabric. Reconcile the roster and filing counts to the coverage results. Compare a representative sample of published figures and calculated trends against the reference workbook and IRS filings. Resolve or document exceptions with the business owner.
+7. **Schedule incremental refreshes.** Configure a Fabric pipeline to refresh the relevant IRS indexes and process new filing IDs, including late and amended returns for prior periods. Retain earlier filing versions and apply the agreed reporting selection rule. Make reruns safe by deduplicating on the IRS filing ID. Record run status, counts, and exceptions. Keep the last successful reporting data available while failed work is retried.
+8. **Verify production and hand off.** Confirm the scheduled run can read the roster, reach the IRS source, and write to the Lakehouse. Verify analyst access and document how to check coverage, investigate failures, and rerun a load. Identify who owns the roster, monitors runs, and signs off on the reporting data.
 
 ## Acceptance criteria
 
-- Every approved roster entry is accounted for. Valid EINs are retrieved once per lookup scope, and missing or invalid EINs appear in the exceptions.
-- Every requested EIN and reporting year has a coverage outcome. Loaded filing counts reconcile to the retained source records.
-- The reference NPA's 2020–2024 results reproduce the verified figures. The business owner approves the required financial fields, formulas, and treatment of unavailable values.
-- Analysts can query all three Lakehouse tables and trace a reported amount to the source filing.
-- Rerunning the same input creates no duplicate filing versions or financial summary rows. Test cases for late and amended filings update the correct period and retain the previous version.
-- The first scheduled Fabric run is verified. Run status, filing counts, exceptions, and retry instructions are available to the support owner.
-
-## Decisions before production deployment
-
-- Confirm the production tax-year range, workbook field and formula list, and reporting version rules where an EIN has multiple filings for one period.
-- The existing parser supports standard Form 990 e-file XML. Confirm whether 990-EZ, 990-PF, or other forms need financial mappings for this release. Until mapped, show them in the coverage output as unsupported.
-- Confirm the approved roster location and owner, Fabric workspace and Lakehouse, refresh cadence, analyst access, and who reviews exceptions and approves the release.
+- Every entry in the approved roster is accounted for. Duplicate EINs are looked up once, and invalid or missing Tax IDs appear in the exceptions.
+- The agreed historical tax years are loaded and each eligible EIN and year has a coverage result. Unsupported forms and retrieval or parsing failures are visible.
+- The business owner approves the financial fields, trend calculations, and reconciliation against the reference workbook and source filings.
+- Authorized analysts can query the summary, detail, and coverage tables and trace reported values to the original IRS filings.
+- Reprocessing the same inputs creates no duplicate filing versions or reporting rows. A late or amended filing updates the appropriate historical period according to the agreed rule, and earlier versions remain available.
+- A scheduled Fabric refresh completes successfully and records the run status, counts, and exceptions. The support owner can follow the documented retry and recovery steps.
