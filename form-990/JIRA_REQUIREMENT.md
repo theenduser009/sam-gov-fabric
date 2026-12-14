@@ -1,36 +1,64 @@
-# Build a Form 990 financial reporting workflow for active producing NPAs
+# Build a Fabric notebook for IRS Form 990 reporting
+
+**Owner** · Binod Karki, Data Engineer
 
 ## User story
 
-As a data engineer, I want to build a workflow that retrieves public IRS Form 990 filings for the active producing nonprofit agencies (NPAs) on the approved roster and publishes their financial data in Microsoft Fabric, so analysts can compare organizations and fiscal periods and see where filings are missing.
+As the data engineer assigned to this work, I will build and operate a Python workflow in a Microsoft Fabric notebook that retrieves public IRS Form 990 filings for active producing nonprofit agencies (NPAs) and publishes their financial data in the Lakehouse. Analysts need to compare organizations and fiscal periods, check filing coverage, and trace reported figures back to the original IRS return.
 
-## Inputs
+## 1. Study the source and confirm the reporting requirements
 
-- **Approved active producing NPA roster.** The required columns are `Account Name` and `Tax ID`. The roster determines which NPAs are in scope. The Tax ID is used as the EIN for filing lookup.
-- **IRS Form 990 e-file data.** The IRS publishes CSV filing indexes and ZIP archives containing the original XML returns. Public downloads require no IRS account or API key.
-- **Reference financial workbook.** Use its Revenue and Expense, Balance Sheet, and Financial Trends Analysis tabs to agree on reporting fields and calculation rules. The requested tax years must be configurable.
+- Use the approved **active producing NPA roster** to determine which organizations are in scope. The roster provides `Account Name` and `Tax ID`. Use the Tax ID as the EIN to match IRS records. Confirm the production tax-year range and where the roster will be maintained.
+- Review the reference workbook’s **Revenue and Expense**, **Balance Sheet**, and **Financial Trends Analysis** tabs. Agree on the required fields, formulas, and how to handle unavailable amounts. Store missing values as null and preserve reported zeros.
+- The IRS publishes CSV indexes and ZIP archives of public e-file XML. The index identifies a filing by EIN, tax period, form type, and IRS object ID. Search by tax period across the relevant publication years so late filings are included. These downloads require no IRS account or API key.
+- Extract standard Form 990 in this story. Report other indexed forms, such as 990-EZ and 990-PF, in coverage so the business owner can see where additional mappings are needed.
 
-## Use cases and expected behavior
+## 2. Use sample data to verify the field mapping
 
-1. **Find filings for the roster.** When an operator supplies the roster and a tax-year range, validate and normalize EINs as nine-digit text. Look up each EIN once and retain the roster entries it represents. Match IRS index records by EIN and tax period. Search the relevant IRS publication years so late filings can be found. Report missing or invalid Tax IDs without dropping the affected roster entries from the reconciliation.
-2. **Retrieve and verify source returns.** When a filing matches the request, retrieve its original XML and capture the IRS filing ID, form type, fiscal-period dates, source archive, and retrieval timestamp. Use standard Form 990 XML for financial extraction. If the only available return is a different form, such as 990-EZ or 990-PF, report its form type and coverage status. Distinguish an absent filing from one that was found but could not be downloaded or parsed.
-3. **Produce financial results that analysts can compare.** Extract the agreed revenue and expense line items, opening and closing balance-sheet amounts, and financial trends. Examples include total revenue, program service revenue, total expenses, program and administration expenses, total assets, liabilities, net assets, and year-over-year revenue change. Use the fiscal periods stated on the filings. Leave unavailable values blank and preserve reported zeros. Document the source field or calculation for every reporting measure.
-4. **Run a backfill and publish it in Fabric.** Support a local validation run that emits financial summary, filing detail, and coverage CSVs. In Fabric, run the ingestion through a notebook, land the original XML in Lakehouse **Files**, and publish the reporting datasets as Delta tables. Analysts must be able to query them in a Fabric notebook and through the Lakehouse SQL analytics endpoint.
-5. **Refresh the data and handle amendments.** Run a Fabric pipeline on the agreed schedule. Refresh the IRS indexes, process new filing IDs, and include late or amended returns for periods already loaded. Keep each distinct filing for audit and apply the agreed rule for which version appears in the financial summary. Reprocessing the same files must leave the row counts unchanged. Capture run status, counts, and exceptions so an operator can reconcile a run and retry failures.
+Use the roster layout, example financial workbook, and five public Able Force, Inc. Form 990 XML returns for tax years **2020–2024** as the reference. The Python validation extracted **631 financial amounts** and matched **43 values** checked against the workbook screenshots. The production mapping still needs confirmation against the full workbook and its formulas.
 
-## Required outputs
+| Area | Example from the 2024 return |
+| --- | ---: |
+| Revenue and expenses | Total revenue $2,470,930, total expenses $3,228,802 |
+| Balance sheet | Ending assets $679,034 |
+| Financial trends | Revenue decreased 9.5% from the prior year |
+| Coverage | Five supported tax periods loaded for the sample EIN across 2020–2024 |
 
-| Output | Expected rows |
+Validate that summary values, detailed line items, opening and closing balances, and calculated trends can all be traced to the correct filing and fiscal period.
+
+## 3. Run the Python download and transformation in Fabric
+
+Use one Fabric PySpark notebook for the data processing. Bring the Python modules into the notebook environment and attach the target Lakehouse. Configure the approved roster path, tax-year range, IRS index years, and backfill or refresh mode as notebook parameters.
+
+| Python component | What it does |
 | --- | --- |
-| **Financial summary** | One reporting row per EIN and fiscal period, with the agreed financial measures and source filing ID. |
-| **Filing detail** | One row per extracted line item and source filing version, with its XML field path and reported amount. |
-| **Filing coverage** | One status per requested EIN and tax year, plus roster exceptions for invalid or missing EINs. |
-| **Source files and run log** | Original XML identified by IRS filing ID, together with the roster version, run status, and counts used to reconcile the load. |
+| `run_pilot.py` | Reads the roster, normalizes EINs, matches IRS index entries, retrieves filing XML through the archive reader, parses amounts and dates, calculates selected trends, and reports coverage. Wire this logic into the Fabric notebook. |
+| `irs_archives.py` | Downloads IRS indexes and retrieves selected XML members from IRS ZIP files using HTTP range requests. It avoids downloading entire archives when range requests are supported. |
+| `requirements.txt` | Specifies the decompression dependency for older IRS ZIP files. Make it available in the Fabric execution environment. |
+
+The notebook runs these steps in order.
+
+1. Read the roster from Lakehouse **Files** or the approved source. Normalize Tax IDs to nine-digit strings, preserving leading zeros. Process shared EINs once while retaining their roster associations. Record invalid or missing EINs for review.
+2. Download the required IRS CSV indexes. Match valid EINs and tax periods, then locate each return by its IRS object ID and archive. Cache the matched XML so subsequent runs can reuse it.
+3. Parse the standard Form 990 XML. Extract revenue, expenses, and opening and closing balances. Calculate the agreed trends. Retain source field paths for the reported amounts and flag missing, unsupported, or failed filings in coverage.
+4. Write the original XML and source metadata to Lakehouse **Files**. Publish the financial outputs as Delta tables in Lakehouse **Tables**. The existing local outputs map to the Fabric datasets below.
+
+## 4. Publish and operate the Lakehouse datasets
+
+| Local output | Fabric dataset | What it contains |
+| --- | --- | --- |
+| `financials.csv` | Financial summary | One selected reporting filing per EIN and fiscal period, with revenue, expenses, balance sheet, financial trends, and the source filing ID. Retain other versions in filing detail. |
+| `filing_amounts.csv` | Filing detail | Reported line items with EIN, fiscal period, IRS filing ID, source XML field path, and amount. |
+| `coverage.csv` | Filing coverage | Coverage by requested EIN and tax year, with loaded, missing, unsupported, and failed filings. Include roster exceptions in the reconciliation. |
+
+Run an initial backfill and reconcile the roster, matched filings, and published records. Then schedule a Fabric pipeline to invoke the same notebook on the agreed cadence. Refresh the relevant IRS indexes and process newly seen filing IDs, including late or amended returns for prior periods. Keep earlier versions and apply the agreed reporting selection rule. Record run status, counts, and exceptions and provide a way to retry failed work without creating duplicates.
+
+The sample download and parsing were verified outside Fabric. This story delivers the Fabric notebook integration, full-roster validation, Delta table publication, and scheduled refresh.
 
 ## Acceptance criteria
 
-- With an approved roster and tax-year range, the workflow accounts for every roster entry and returns an explicit coverage result for every valid EIN and requested year.
-- The developer reconciles a sample of source returns against the three workbook tabs. The business owner confirms the measures and formulas, and any unavailable fields are documented.
-- An analyst can query the Fabric tables by EIN and fiscal period and trace a reported number to its original IRS filing.
-- A repeat run produces no duplicates. A test with a new late or amended filing updates coverage and the selected reporting row as applicable, while earlier versions remain available.
-- The first scheduled refresh is verified in Fabric. The handoff explains where to find the tables and run results, how to check coverage, and how to rerun a failed load.
+- The Fabric notebook processes the full approved roster for the agreed tax years and accounts for each EIN and year, including missing or unsupported filings and processing failures.
+- The notebook reproduces the reference sample totals, and the business owner approves the remaining workbook fields and calculations.
+- Original XML is retained in Lakehouse **Files**. Analysts can query the financial summary, filing detail, and coverage tables using a Fabric notebook or the SQL analytics endpoint and trace figures to their source.
+- Rerunning the notebook adds no duplicates. A late or amended filing updates the appropriate reporting period while preserving prior filing versions.
+- The first scheduled run is verified. The data engineer documents where to find the notebook, tables, and run results and how to reconcile coverage and retry a failed run.
