@@ -2,7 +2,7 @@
 
 ## User story
 
-As a Business Intelligence analyst, I want to retrieve public IRS Form 990 filings for the active producing nonprofit agencies (NPAs) on the approved roster and query their financial data in Microsoft Fabric, so I can compare organizations and fiscal periods and see where filings are missing.
+As a data engineer, I want to build a workflow that retrieves public IRS Form 990 filings for the active producing nonprofit agencies (NPAs) on the approved roster and publishes their financial data in Microsoft Fabric, so analysts can compare organizations and fiscal periods and see where filings are missing.
 
 ## Inputs
 
