@@ -63,6 +63,7 @@ def expand_contract_json(spark, source="sam_contract_actions", target="sam_contr
         raise ValueError(f"{source} needs action_key and the raw action JSON column.")
 
     stage = f"sam_json_columns_{uuid4().hex}"
+    case_sensitive = spark.conf.get("spark.sql.caseSensitive")
     base = base.persist()
     try:
         audit = base.agg(
@@ -73,6 +74,9 @@ def expand_contract_json(spark, source="sam_contract_actions", target="sam_contr
         if not audit.rows or audit.rows != audit.keys or audit.missing_json:
             raise RuntimeError(f"Check for empty records or duplicate action keys in {source}: {audit.asDict()}.")
 
+        # SAM.gov can send keys that differ only by case in the same object.
+        # Resolve their exact names before assigning unique Delta column names.
+        spark.conf.set("spark.sql.caseSensitive", "true")
         json_strings = base.select(raw).rdd.map(lambda row: row[0])
         detected = spark.read.option("mode", "FAILFAST").option("primitivesAsString", True).json(json_strings)
         schema = text_leaf_schema(detected.schema)
@@ -114,6 +118,7 @@ def expand_contract_json(spark, source="sam_contract_actions", target="sam_contr
         print(json.dumps(notes, indent=2))
         return notes
     finally:
+        spark.conf.set("spark.sql.caseSensitive", case_sensitive)
         spark.catalog.dropTempView(stage)
         base.unpersist()
 
