@@ -4,7 +4,7 @@ Use this runbook to set up SAM.gov access, extract public contract actions, land
 
 ## Form 990 automation
 
-The [local Form 990 workflow](form-990/README.md) downloads public IRS filings for a roster of nonprofit EINs and prepares financial and coverage CSVs.
+The [Form 990 Fabric notebook](form-990/README.md) downloads public IRS filings for a roster of nonprofit EINs and prepares financial and coverage CSVs.
 
 ## Continue in Codex Cloud
 
