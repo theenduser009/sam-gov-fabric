@@ -6,14 +6,15 @@ For a first run, use the [sample roster.csv](roster.csv) for Able Force and the 
 
 1. Open your Form 990 notebook. If you haven’t imported it yet, import [Form_990_Fabric.ipynb](Form_990_Fabric.ipynb) as a PySpark notebook. Attach the destination Lakehouse and pin it as the **default Lakehouse**.
 2. Open [roster.csv](roster.csv) in GitHub and select **Download raw file**. Keep the name `roster.csv`. In the default Lakehouse, create **Files → form-990 → input** and upload the CSV there. The path must be **`Files/form-990/input/roster.csv`**.
-3. Leave `tax_years = "2024"` for the sample. If the first three code cells have already run in this session, rerun **the last code cell**. For a new notebook session, run all four code cells in order.
+3. Leave `tax_years = "2024"` for the sample. If the first three code cells have already run in this session, run the **download cell**, then the **publish cell**. For a new session, run the five code cells in order.
 
 | Code cell | What it does |
 | --- | --- |
 | 1. Install dependency | Installs the package needed to read some older IRS ZIP archives. |
 | 2. Settings | Starts with tax year 2024. Leave IRS index years blank for the normal search. |
 | 3. Load Python functions | Loads the download and parsing code already included in the notebook. |
-| 4. Run | Reads the roster, downloads the IRS filings, and writes the results. |
+| 4. Run | Reads the roster, downloads the IRS filings, and writes the three CSVs for the current run. |
+| 5. Publish | Merges those CSVs into the three Lakehouse Delta tables. Run this after a successful download. |
 
 ## Find the results
 
@@ -26,6 +27,23 @@ Refresh the Lakehouse explorer and open **Files → form-990 → output**. The n
 | [filing_amounts.csv](../docs/form-990/sample-output/filing_amounts.csv) | Contains 129 extracted amounts and their XML field paths for the sample filing. |
 
 The notebook stores downloaded XML under **Files → form-990 → cache → xml**.
+
+## Query multiple years in Lakehouse Tables
+
+In the default Lakehouse, open **Tables** to find `form990_financials`, `form990_filing_amounts`, and `form990_coverage`. Each table has an integer `tax_year` based on the fiscal period. The `index_year` in financials shows which IRS publication index listed the filing.
+
+The CSV files reflect the current roster and year selection. Table publication merges filings by IRS filing ID, line items by filing ID and XML field path, and coverage by EIN and tax year. Loading one year retains rows already published for other years. Distinct original and amended filings remain available.
+
+If you ran two years separately before adding Cell 5, set `tax_years` to the combined range and run Cells 4 and 5 to publish both years. For example, set `tax_years = "2024-2025"` to load those two years. Check coverage for returns the IRS has not published.
+
+In the Lakehouse SQL analytics endpoint, use this query to see the years available in financials.
+
+```sql
+SELECT tax_year, COUNT(*) AS filings
+FROM dbo.form990_financials
+GROUP BY tax_year
+ORDER BY tax_year;
+```
 
 ## Run the full roster
 
