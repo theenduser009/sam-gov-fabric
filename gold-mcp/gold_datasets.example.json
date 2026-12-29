@@ -1,0 +1,12 @@
+{
+  "active_npas": {
+    "description": "Example approved Gold view for active producing NPA snapshots.",
+    "grain": "One row per NPA location and snapshot date.",
+    "count_description": "Count distinct NPAs, even when an NPA has multiple locations.",
+    "schema_name": "reporting",
+    "view_name": "replace_with_approved_gold_view",
+    "entity_key": "NPA_ID",
+    "snapshot_column": "SnapshotDate",
+    "dimensions": {"state": "StateCode"}
+  }
+}
